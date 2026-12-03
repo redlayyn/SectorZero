@@ -17,6 +17,17 @@ MonoBehaviour:
   asteroid: {fileID: 21300008, guid: 1bd6c74c058d5f143a391104c445e845, type: 3}
   boss: {fileID: 21300000, guid: c303b55f7e8d4b949ab6723782b00e2c, type: 3}
   drone: {fileID: 21300000, guid: ddd8b31ac29fcf74aa0532d89a98472d, type: 3}
+  enemy1: {fileID: 0}
+  enemy2: {fileID: 0}
+  enemy3: {fileID: 0}
+  enemy4: {fileID: 0}
+  enemy5: {fileID: 0}
+  enemyHeight: 1
+  boss1: {fileID: 21300000, guid: c2e5154a3e65acc4ca197c4260cc07c0, type: 3}
+  boss2: {fileID: 21300000, guid: 3519fd60cfb78fc4aabc3486818618e0, type: 3}
+  boss3: {fileID: 21300000, guid: 36b8dcbe67653b844bdad785d43e1426, type: 3}
+  boss4: {fileID: 21300000, guid: 584de057b67f9df4c83abfaa791f901e, type: 3}
+  boss5: {fileID: 21300000, guid: 46dd7cff60a276b4182d0160d7c6e7be, type: 3}
   shipHeight: 1
   laserHeight: 0.5
   asteroidHeight: 1

@@ -23,6 +23,13 @@ public class Boss : MonoBehaviour, IDamageable
     public TMP_Text hpText;                 // цифра HP (можно оставить пустым)
     public GameObject explosionPrefab;      // эффект взрыва (можно оставить пустым)
 
+    [Header("Подпись HP")]
+    public bool hpTextBelow = false;    // false: цифра над спрайтом, true: под спрайтом
+    public float hpTextGap = 0.1f;      // расстояние от края спрайта
+    public float hpTextSize = 5f;           // размер цифры HP
+    public bool useHealthBar = true;        // полоска здоровья над боссом
+    public float healthBarHeight = 0.2f;    // толщина полоски
+
     public int maxHealth { get; private set; }
 
     int health;
@@ -31,6 +38,7 @@ public class Boss : MonoBehaviour, IDamageable
     float hoverY;
     bool entered;       // долетел ли до своей позиции
     bool isDead;
+    HealthBar healthBar;
 
     void Awake()
     {
@@ -59,6 +67,18 @@ public class Boss : MonoBehaviour, IDamageable
                  .OnComplete(() => entered = true)
                  .SetLink(gameObject);
 
+        // Полоска здоровья над боссом (создаётся кодом)
+        float labelGap = hpTextGap;
+        if (useHealthBar)
+        {
+            float barWidth = Mathf.Clamp(spriteRenderer.bounds.size.x * 0.6f, 1f, 5f);
+            healthBar = HealthBar.Create(spriteRenderer, barWidth, healthBarHeight, hpTextGap, hpTextBelow);
+            labelGap += healthBarHeight + 0.08f;    // цифра стоит дальше полоски
+        }
+
+        // Цифра HP меньше и не закрывает спрайт
+        if (hpText != null) hpText.fontSize = hpTextSize;
+        Fx.PlaceLabel(hpText, spriteRenderer, hpTextBelow, labelGap);
         UpdateHpText();
     }
 
@@ -96,6 +116,7 @@ public class Boss : MonoBehaviour, IDamageable
 
         health -= damage;
         UpdateHpText();
+        if (healthBar != null) healthBar.SetValue((float)health / Mathf.Max(1, maxHealth));
 
         // Подёргивание и красная вспышка (как у астероида)
         transform.DOKill(true);

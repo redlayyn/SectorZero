@@ -64,10 +64,12 @@ public class ShopManager : MonoBehaviour
         openButton.onClick.AddListener(Open);
         closeButton.onClick.AddListener(Close);
 
-        // Загружаем сохранённую прокачку и сразу применяем её
+        // Прокачка живёт только один забег: каждая новая игра начинается с нулевых уровней.
+        // Старые сохранения (из прошлых версий) стираем.
         foreach (UpgradeItem item in allUpgrades)
         {
-            item.level = Mathf.Clamp(PlayerPrefs.GetInt(SaveKey(item), 0), 0, item.maxLevel);
+            PlayerPrefs.DeleteKey(SaveKey(item));
+            item.level = 0;
         }
         ApplyUpgrades();
 
@@ -138,8 +140,6 @@ public class ShopManager : MonoBehaviour
         }
 
         item.level++;
-        PlayerPrefs.SetInt(SaveKey(item), item.level);
-        PlayerPrefs.Save();
         AudioManager.Buy();
         ApplyUpgrades();
         RefreshUI();

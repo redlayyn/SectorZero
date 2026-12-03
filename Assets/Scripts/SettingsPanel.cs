@@ -21,6 +21,9 @@ public class SettingsPanel : MonoBehaviour
     public CanvasGroup panelGroup;      // Canvas Group на этом окне
     public Button closeButton;
 
+    [Header("Раскладка")]
+    public bool autoFixLayout = true;   // при запуске подгоняет подписи и ползунки внутрь окна
+
     // Имена параметров, которые ты "выставишь наружу" (Expose) в AudioMixer
     const string MusicParam = "MusicVolume";
     const string SfxParam = "SFXVolume";
@@ -28,6 +31,12 @@ public class SettingsPanel : MonoBehaviour
     void Start()
     {
         IsOpen = false;
+
+        // Кнопка закрытия подписывается первой, чтобы окно закрывалось в любом случае
+        closeButton.onClick.AddListener(Close);
+
+        // Подписи и ползунки встают внутрь окна (чинит выход за рамку)
+        if (autoFixLayout) FixLayout();
 
         // Диапазон ползунков: 0.0001..1 (ноль нельзя: логарифм нуля не существует)
         musicSlider.minValue = 0.0001f;
@@ -45,7 +54,6 @@ public class SettingsPanel : MonoBehaviour
 
         musicSlider.onValueChanged.AddListener(ApplyMusic);
         sfxSlider.onValueChanged.AddListener(ApplySfx);
-        closeButton.onClick.AddListener(Close);
 
         panel.gameObject.SetActive(false);
     }
@@ -59,14 +67,42 @@ public class SettingsPanel : MonoBehaviour
 
     void ApplySfx(float value)
     {
-        mixer.SetFloat(SfxParam, Mathf.Log10(value) * 20f);
+        if (mixer != null) mixer.SetFloat(SfxParam, Mathf.Log10(value) * 20f);
         PlayerPrefs.SetFloat(SfxParam, value);
+    }
+
+    void FixLayout()
+    {
+        panel.sizeDelta = new Vector2(900f, 560f);
+        SetRect(panel.Find("MusicLabel"), new Vector2(-300f, 70f), new Vector2(220f, 50f));
+        SetRect(panel.Find("SfxLabel"), new Vector2(-300f, -30f), new Vector2(220f, 50f));
+        SetRect(panel.Find("MusicSlider"), new Vector2(120f, 70f), new Vector2(460f, 30f));
+        SetRect(panel.Find("SfxSlider"), new Vector2(120f, -30f), new Vector2(460f, 30f));
+    }
+
+    static void SetRect(Transform t, Vector2 position, Vector2 size)
+    {
+        RectTransform rt = t as RectTransform;
+        if (rt == null) return;
+
+        rt.anchorMin = new Vector2(0.5f, 0.5f);
+        rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = position;
+        rt.sizeDelta = size;
     }
 
     public void Open()
     {
         if (IsOpen) return;
         IsOpen = true;
+
+        // Окно всегда поверх остальных, чтобы кнопка Close не оказалась под другим окном
+        panel.SetAsLastSibling();
+
+        // Подстраховка: кнопка закрытия точно подписана на Close
+        closeButton.onClick.RemoveListener(Close);
+        closeButton.onClick.AddListener(Close);
 
         panel.gameObject.SetActive(true);
         panel.DOKill();

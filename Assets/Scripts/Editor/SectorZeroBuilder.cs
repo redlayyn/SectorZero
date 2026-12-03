@@ -66,17 +66,20 @@ public static class SectorZeroBuilder
         Sprite starfield = GetOrCreateStarfield();
 
         // ---------- Файл-слоты: сюда ты потом перетащишь свои спрайты ----------
-        if (AssetDatabase.LoadAssetAtPath<SectorZeroSprites>(SlotsPath) == null)
+        bool slotsExisted = AssetDatabase.LoadAssetAtPath<SectorZeroSprites>(SlotsPath) != null;
+        SectorZeroSprites slots = GetOrCreateSlots();
+        if (!slotsExisted)
         {
-            SectorZeroSprites slots = ScriptableObject.CreateInstance<SectorZeroSprites>();
             slots.ship = shipSprite;
             slots.laser = laserSprite;
             slots.asteroid = asteroidSprite;
             slots.boss = bossSprite;
             slots.drone = droneSprite;
             slots.background = starfield;
-            AssetDatabase.CreateAsset(slots, SlotsPath);
+            EditorUtility.SetDirty(slots);
         }
+        GameObject[] enemyPrefabs = CreateEnemyPrefabs(slots);
+        GameObject[] bossPrefabs = CreateBossPrefabs(slots);
 
         // ---------- Префабы ----------
         GameObject laserPrefab = GetOrCreatePrefab("Laser", () => BuildLaserObject(laserSprite));
@@ -123,7 +126,7 @@ public static class SectorZeroBuilder
         Place(bestText.rectTransform, TL, new Vector2(30f, -75f), new Vector2(500f, 50f));
 
         TextMeshProUGUI waveText = CreateText(c, "WaveText", "Wave: 1", 44f, TextAlignmentOptions.Center, Color.white);
-        Place(waveText.rectTransform, TC, new Vector2(0f, -20f), new Vector2(400f, 60f));
+        Place(waveText.rectTransform, TC, new Vector2(0f, -20f), new Vector2(560f, 60f));
 
         TextMeshProUGUI livesText = CreateText(c, "LivesText", "Lives: 3", 36f, TextAlignmentOptions.Right, Color.white);
         Place(livesText.rectTransform, TR, new Vector2(-140f, -30f), new Vector2(300f, 50f));
@@ -198,6 +201,8 @@ public static class SectorZeroBuilder
         GameManager gm = gmObject.AddComponent<GameManager>();
         gm.asteroidPrefab = asteroidPrefab;
         gm.bossPrefab = bossPrefab;
+        gm.enemyPrefabs = enemyPrefabs;
+        gm.bossPrefabs = bossPrefabs;
         gm.creditsText = creditsText;
         gm.waveText = waveText;
         gm.livesText = livesText;
@@ -346,6 +351,22 @@ public static class SectorZeroBuilder
         if (ApplyToPrefab("Asteroid", slots.asteroid, slots.asteroidHeight, false)) done.Add("астероид");
         if (ApplyToPrefab("Boss", slots.boss, slots.bossHeight, true)) done.Add("босс");
         if (ApplyToPrefab("Drone", slots.drone, slots.droneHeight, false)) done.Add("дрон");
+
+        Sprite[] enemySprites = { slots.enemy1, slots.enemy2, slots.enemy3, slots.enemy4, slots.enemy5 };
+        int enemyCount = 0;
+        for (int i = 0; i < enemySprites.Length; i++)
+        {
+            if (ApplyToPrefab("Enemy" + (i + 1), enemySprites[i], slots.enemyHeight, false)) enemyCount++;
+        }
+        if (enemyCount > 0) done.Add("враги (" + enemyCount + ")");
+
+        Sprite[] bossSprites = { slots.boss1, slots.boss2, slots.boss3, slots.boss4, slots.boss5 };
+        int bossCount = 0;
+        for (int i = 0; i < bossSprites.Length; i++)
+        {
+            if (ApplyToPrefab("Boss" + (i + 1), bossSprites[i], slots.bossHeight, true)) bossCount++;
+        }
+        if (bossCount > 0) done.Add("боссы (" + bossCount + ")");
 
         // ---------- Корабль (он лежит прямо в сцене) ----------
         GameObject player = GameObject.FindWithTag("Player");
@@ -511,6 +532,294 @@ public static class SectorZeroBuilder
         image.sprite = sprite;
         image.type = (sprite.border != Vector4.zero) ? Image.Type.Sliced : Image.Type.Simple;
         image.color = Color.white;
+    }
+
+    // =====================================================================
+    //  5. Fix Settings Layout и 6. Add 5 Enemies
+    // =====================================================================
+
+    static readonly int[] EnemyHealth = { 2, 3, 5, 4, 8 };
+    static readonly float[] EnemySpeed = { 2.2f, 2.0f, 1.6f, 2.6f, 1.3f };
+    static readonly int[] EnemyReward = { 4, 5, 8, 9, 14 };
+
+    // Подгоняет окно настроек и подписи в уже собранной сцене (запускай в каждой сцене с настройками)
+    [MenuItem("Sector Zero/5. Fix Settings Layout")]
+    static void FixSettingsLayout()
+    {
+        int changed = 0;
+
+        foreach (RectTransform rt in Object.FindObjectsByType<RectTransform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            bool inSettings = rt.parent != null && rt.parent.name == "SettingsPanel";
+
+            if (rt.name == "SettingsPanel" && rt.GetComponent<CanvasGroup>() != null)
+            {
+                rt.sizeDelta = new Vector2(900f, 560f);
+                changed++;
+            }
+            else if (inSettings && rt.name == "MusicLabel")
+            {
+                Place(rt, CC, new Vector2(-300f, 70f), new Vector2(220f, 50f));
+                changed++;
+            }
+            else if (inSettings && rt.name == "SfxLabel")
+            {
+                Place(rt, CC, new Vector2(-300f, -30f), new Vector2(220f, 50f));
+                changed++;
+            }
+            else if (inSettings && rt.name == "MusicSlider")
+            {
+                Place(rt, CC, new Vector2(120f, 70f), new Vector2(460f, 30f));
+                changed++;
+            }
+            else if (inSettings && rt.name == "SfxSlider")
+            {
+                Place(rt, CC, new Vector2(120f, -30f), new Vector2(460f, 30f));
+                changed++;
+            }
+            else if (rt.name == "WaveText")
+            {
+                Place(rt, TC, new Vector2(0f, -20f), new Vector2(560f, 60f));
+                changed++;
+            }
+        }
+
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        EditorUtility.DisplayDialog("Sector Zero",
+            changed > 0 ? "Подправлено элементов: " + changed + ". Нажми Ctrl+S, чтобы сохранить сцену."
+                        : "Не нашла окно настроек в этой сцене. Открой сцену, где оно есть (Game или MainMenu).", "OK");
+    }
+
+    // Создаёт 5 префабов врагов (Enemy1..Enemy5) и кладёт их в GameManager
+    [MenuItem("Sector Zero/6. Add 5 Enemies")]
+    static void AddFiveEnemies()
+    {
+        GameManager gm = Object.FindFirstObjectByType<GameManager>();
+        if (gm == null)
+        {
+            EditorUtility.DisplayDialog("Sector Zero", "В открытой сцене нет GameManager. Открой сцену Game и повтори.", "OK");
+            return;
+        }
+
+        EnsureFolders();
+        SectorZeroSprites slots = GetOrCreateSlots();
+        gm.enemyPrefabs = CreateEnemyPrefabs(slots);
+
+        EditorUtility.SetDirty(gm);
+        AssetDatabase.SaveAssets();
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+
+        EditorUtility.DisplayDialog("Sector Zero",
+            "Создано 5 врагов (Assets/Prefabs/Enemy1..Enemy5) и подключено к GameManager.\n" +
+            "Теперь положи спрайты врагов в слоты Enemy 1..5 файла SectorZeroSprites и выбери пункт 4. Apply Sprites.\n" +
+            "Нажми Ctrl+S, чтобы сохранить сцену.", "OK");
+    }
+
+    static SectorZeroSprites GetOrCreateSlots()
+    {
+        SectorZeroSprites slots = AssetDatabase.LoadAssetAtPath<SectorZeroSprites>(SlotsPath);
+        if (slots == null)
+        {
+            slots = ScriptableObject.CreateInstance<SectorZeroSprites>();
+            AssetDatabase.CreateAsset(slots, SlotsPath);
+        }
+        return slots;
+    }
+
+    static GameObject[] CreateEnemyPrefabs(SectorZeroSprites slots)
+    {
+        Sprite[] fromSlots = { slots.enemy1, slots.enemy2, slots.enemy3, slots.enemy4, slots.enemy5 };
+        GameObject[] prefabs = new GameObject[5];
+
+        for (int i = 0; i < 5; i++)
+        {
+            Sprite placeholder = GetEnemyPlaceholder(i);
+
+            // Если слот пуст, кладём в него цветную заглушку
+            if (fromSlots[i] == null) SetEnemySlot(slots, i, placeholder);
+
+            Sprite use = (fromSlots[i] != null) ? fromSlots[i] : placeholder;
+            int index = i;
+            prefabs[i] = GetOrCreatePrefab("Enemy" + (i + 1), () => BuildEnemyObject(index, use));
+        }
+
+        EditorUtility.SetDirty(slots);
+        return prefabs;
+    }
+
+    static void SetEnemySlot(SectorZeroSprites slots, int index, Sprite sprite)
+    {
+        switch (index)
+        {
+            case 0: slots.enemy1 = sprite; break;
+            case 1: slots.enemy2 = sprite; break;
+            case 2: slots.enemy3 = sprite; break;
+            case 3: slots.enemy4 = sprite; break;
+            default: slots.enemy5 = sprite; break;
+        }
+    }
+
+    // Заглушки врагов: у каждого своя форма и цвет
+    static Sprite GetEnemyPlaceholder(int index)
+    {
+        string name = "Enemy" + (index + 1);
+        switch (index)
+        {
+            case 0: return GetOrCreateSprite(name, 96, 96, 96f, (x, y, w, h) => Ellipse(x, y, w, h, new Color32(90, 220, 120, 255)));
+            case 1: return GetOrCreateSprite(name, 96, 96, 96f, (x, y, w, h) => Diamond(x, y, w, h, new Color32(170, 120, 255, 255)));
+            case 2: return GetOrCreateSprite(name, 96, 96, 96f, (x, y, w, h) => Square(x, y, w, h, new Color32(255, 150, 70, 255)));
+            case 3: return GetOrCreateSprite(name, 96, 96, 96f, (x, y, w, h) => Triangle(x, h - 1 - y, w, h, new Color32(240, 80, 90, 255)));
+            default: return GetOrCreateSprite(name, 96, 96, 96f, (x, y, w, h) => Ring(x, y, w, h, new Color32(60, 220, 220, 255)));
+        }
+    }
+
+    static Color32 Diamond(int x, int y, int w, int h, Color32 color)
+    {
+        float dx = Mathf.Abs((x + 0.5f - w / 2f) / (w / 2f));
+        float dy = Mathf.Abs((y + 0.5f - h / 2f) / (h / 2f));
+        return (dx + dy <= 1f) ? color : ClearPixel;
+    }
+
+    static Color32 Square(int x, int y, int w, int h, Color32 color)
+    {
+        int margin = w / 10;
+        return (x >= margin && x < w - margin && y >= margin && y < h - margin) ? color : ClearPixel;
+    }
+
+    static Color32 Ring(int x, int y, int w, int h, Color32 color)
+    {
+        float dx = (x + 0.5f - w / 2f) / (w / 2f);
+        float dy = (y + 0.5f - h / 2f) / (h / 2f);
+        float d = dx * dx + dy * dy;
+        return (d <= 1f && d >= 0.18f) ? color : ClearPixel;
+    }
+
+    // Враг: тот же скрипт Asteroid, но свои HP, скорость и награда
+    static GameObject BuildEnemyObject(int index, Sprite sprite)
+    {
+        GameObject go = new GameObject("Enemy" + (index + 1));
+        SpriteRenderer sr = AddSprite(go, sprite, 3);
+        MakeKinematic(go);
+
+        CircleCollider2D col = go.AddComponent<CircleCollider2D>();
+        col.isTrigger = true;
+        col.radius = sprite.bounds.extents.x;
+
+        Asteroid enemy = go.AddComponent<Asteroid>();
+        enemy.spriteRenderer = sr;
+        enemy.baseHealth = EnemyHealth[index];
+        enemy.baseSpeed = EnemySpeed[index];
+        enemy.reward = EnemyReward[index];
+        enemy.hpText = CreateWorldText(go.transform, "HP", EnemyHealth[index].ToString(), 5f);
+        return go;
+    }
+
+    // =====================================================================
+    //  7. Add 5 Bosses
+    // =====================================================================
+
+    static readonly int[] BossHealth = { 40, 70, 110, 160, 230 };
+    static readonly float[] BossMove = { 1.2f, 1.4f, 1.6f, 1.8f, 2.0f };
+    static readonly float[] BossSpit = { 2.2f, 2.0f, 1.8f, 1.6f, 1.3f };
+    static readonly int[] BossReward = { 100, 150, 220, 320, 450 };
+
+    // Создаёт 5 префабов боссов (Boss1..Boss5) и кладёт их в GameManager
+    [MenuItem("Sector Zero/7. Add 5 Bosses")]
+    static void AddFiveBosses()
+    {
+        GameManager gm = Object.FindFirstObjectByType<GameManager>();
+        if (gm == null)
+        {
+            EditorUtility.DisplayDialog("Sector Zero", "В открытой сцене нет GameManager. Открой сцену Game и повтори.", "OK");
+            return;
+        }
+
+        EnsureFolders();
+        SectorZeroSprites slots = GetOrCreateSlots();
+        gm.bossPrefabs = CreateBossPrefabs(slots);
+
+        EditorUtility.SetDirty(gm);
+        AssetDatabase.SaveAssets();
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+
+        EditorUtility.DisplayDialog("Sector Zero",
+            "Создано 5 боссов (Assets/Prefabs/Boss1..Boss5) и подключено к GameManager.\n" +
+            "1-й босс появится на волне 5, 2-й на волне 10 и так далее. С каждым боссом HP и скорость растут.\n" +
+            "Положи спрайты боссов в слоты Boss 1..5 файла SectorZeroSprites и выбери пункт 4. Apply Sprites.\n" +
+            "Нажми Ctrl+S, чтобы сохранить сцену.", "OK");
+    }
+
+    static GameObject[] CreateBossPrefabs(SectorZeroSprites slots)
+    {
+        Sprite[] fromSlots = { slots.boss1, slots.boss2, slots.boss3, slots.boss4, slots.boss5 };
+        GameObject[] prefabs = new GameObject[5];
+
+        for (int i = 0; i < 5; i++)
+        {
+            Sprite placeholder = GetBossPlaceholder(i);
+
+            // Если слот пуст, кладём в него цветную заглушку
+            if (fromSlots[i] == null) SetBossSlot(slots, i, placeholder);
+
+            Sprite use = (fromSlots[i] != null) ? fromSlots[i] : placeholder;
+            int index = i;
+            prefabs[i] = GetOrCreatePrefab("Boss" + (i + 1), () => BuildBossObjectIndexed(index, use));
+        }
+
+        EditorUtility.SetDirty(slots);
+        return prefabs;
+    }
+
+    static void SetBossSlot(SectorZeroSprites slots, int index, Sprite sprite)
+    {
+        switch (index)
+        {
+            case 0: slots.boss1 = sprite; break;
+            case 1: slots.boss2 = sprite; break;
+            case 2: slots.boss3 = sprite; break;
+            case 3: slots.boss4 = sprite; break;
+            default: slots.boss5 = sprite; break;
+        }
+    }
+
+    // Заглушки боссов: у каждого своя форма и цвет
+    static Sprite GetBossPlaceholder(int index)
+    {
+        string name = "Boss" + (index + 1);
+        switch (index)
+        {
+            case 0: return GetOrCreateSprite(name, 288, 192, 96f, (x, y, w, h) => Ellipse(x, y, w, h, new Color32(200, 60, 120, 255)));
+            case 1: return GetOrCreateSprite(name, 288, 192, 96f, (x, y, w, h) => Diamond(x, y, w, h, new Color32(150, 100, 255, 255)));
+            case 2: return GetOrCreateSprite(name, 288, 192, 96f, (x, y, w, h) => Square(x, y, w, h, new Color32(255, 140, 60, 255)));
+            case 3: return GetOrCreateSprite(name, 288, 192, 96f, (x, y, w, h) => Ring(x, y, w, h, new Color32(240, 70, 80, 255)));
+            default: return GetOrCreateSprite(name, 288, 192, 96f, (x, y, w, h) => Ring(x, y, w, h, new Color32(255, 215, 80, 255)));
+        }
+    }
+
+    // Босс: тот же скрипт Boss, но свои HP, скорость, частота плевков и награда
+    static GameObject BuildBossObjectIndexed(int index, Sprite sprite)
+    {
+        GameObject go = new GameObject("Boss" + (index + 1));
+        SpriteRenderer sr = AddSprite(go, sprite, 4);
+        MakeKinematic(go);
+
+        BoxCollider2D col = go.AddComponent<BoxCollider2D>();
+        col.isTrigger = true;
+        col.size = sprite.bounds.size;
+
+        GameObject mouth = new GameObject("MouthPoint");
+        mouth.transform.SetParent(go.transform, false);
+        mouth.transform.localPosition = new Vector3(0f, -sprite.bounds.extents.y * 0.6f, 0f);
+
+        Boss boss = go.AddComponent<Boss>();
+        boss.spriteRenderer = sr;
+        boss.mouthPoint = mouth.transform;
+        boss.baseHealth = BossHealth[index];
+        boss.reward = BossReward[index];
+        boss.moveSpeed = BossMove[index];
+        boss.spitInterval = BossSpit[index];
+        boss.hpText = CreateWorldText(go.transform, "HP", BossHealth[index].ToString(), 8f);
+        return go;
     }
 
     static void FinishScene(string message)
@@ -952,18 +1261,18 @@ public static class SectorZeroBuilder
     // Окно настроек (одинаковое в главном меню и в игре)
     static SettingsPanel CreateSettingsPanel(Transform canvasTransform, GameObject controllers)
     {
-        RectTransform panel = CreatePanel(canvasTransform, "SettingsPanel", new Vector2(780f, 540f));
+        RectTransform panel = CreatePanel(canvasTransform, "SettingsPanel", new Vector2(900f, 560f));
 
         TextMeshProUGUI title = CreateText(panel, "Title", "SETTINGS", 52f, TextAlignmentOptions.Center, Color.white);
         Place(title.rectTransform, TC, new Vector2(0f, -30f), new Vector2(700f, 80f));
 
         TextMeshProUGUI musicLabel = CreateText(panel, "MusicLabel", "Music", 38f, TextAlignmentOptions.Left, Color.white);
-        Place(musicLabel.rectTransform, CC, new Vector2(-290f, 70f), new Vector2(220f, 50f));
-        Slider musicSlider = CreateSlider(panel, "MusicSlider", CC, new Vector2(80f, 70f), new Vector2(440f, 30f));
+        Place(musicLabel.rectTransform, CC, new Vector2(-300f, 70f), new Vector2(220f, 50f));
+        Slider musicSlider = CreateSlider(panel, "MusicSlider", CC, new Vector2(120f, 70f), new Vector2(460f, 30f));
 
         TextMeshProUGUI sfxLabel = CreateText(panel, "SfxLabel", "Effects", 38f, TextAlignmentOptions.Left, Color.white);
-        Place(sfxLabel.rectTransform, CC, new Vector2(-290f, -30f), new Vector2(220f, 50f));
-        Slider sfxSlider = CreateSlider(panel, "SfxSlider", CC, new Vector2(80f, -30f), new Vector2(440f, 30f));
+        Place(sfxLabel.rectTransform, CC, new Vector2(-300f, -30f), new Vector2(220f, 50f));
+        Slider sfxSlider = CreateSlider(panel, "SfxSlider", CC, new Vector2(120f, -30f), new Vector2(460f, 30f));
 
         Button closeButton = CreateButton(panel, "CloseButton", "Close", 38f, BC, new Vector2(0f, 40f), new Vector2(300f, 80f));
 

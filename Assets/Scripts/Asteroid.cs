@@ -26,6 +26,13 @@ public class Asteroid : MonoBehaviour, IDamageable
     public TMP_Text hpText;                 // цифра HP над астероидом (можно оставить пустым)
     public GameObject explosionPrefab;      // свой эффект взрыва (можно оставить пустым: частицы создаются кодом)
 
+    [Header("Подпись HP")]
+    public bool hpTextBelow = false;    // false: цифра над спрайтом, true: под спрайтом
+    public float hpTextGap = 0.1f;      // расстояние от края спрайта
+    public float hpTextSize = 3.5f;         // размер цифры HP
+    public bool useHealthBar = true;        // полоска здоровья над врагом
+    public float healthBarHeight = 0.12f;   // толщина полоски
+
     int health;
     float speed;
     int currentReward;
@@ -33,6 +40,8 @@ public class Asteroid : MonoBehaviour, IDamageable
     Vector3 baseScale;
     float bottomY;      // ниже этой линии астероид удаляется
     bool isDead;        // защита от двойной смерти в один кадр
+    int startHealth;
+    HealthBar healthBar;
 
     void OnEnable()  { Active.Add(this); }
     void OnDisable() { Active.Remove(this); }
@@ -41,6 +50,7 @@ public class Asteroid : MonoBehaviour, IDamageable
     {
         // Значения по умолчанию, если Setup() не вызывали
         health = baseHealth;
+        startHealth = health;
         speed = baseSpeed;
         currentReward = reward;
         baseScale = transform.localScale;
@@ -50,6 +60,19 @@ public class Asteroid : MonoBehaviour, IDamageable
     {
         // Нижняя граница экрана камеры минус запас
         bottomY = Camera.main.ViewportToWorldPoint(new Vector3(0, 0, 0)).y - 1f;
+
+        // Полоска здоровья над врагом (создаётся кодом)
+        float labelGap = hpTextGap;
+        if (useHealthBar)
+        {
+            float barWidth = Mathf.Clamp(spriteRenderer.bounds.size.x * 0.8f, 0.5f, 3f);
+            healthBar = HealthBar.Create(spriteRenderer, barWidth, healthBarHeight, hpTextGap, hpTextBelow);
+            labelGap += healthBarHeight + 0.05f;    // цифра стоит дальше полоски
+        }
+
+        // Цифра HP меньше и не закрывает спрайт: стоит над (или под) врагом
+        if (hpText != null) hpText.fontSize = hpTextSize;
+        Fx.PlaceLabel(hpText, spriteRenderer, hpTextBelow, labelGap);
         UpdateHpText();
     }
 
@@ -63,6 +86,7 @@ public class Asteroid : MonoBehaviour, IDamageable
         speed = baseSpeed * speedMultiplier * TierSpeed[this.tier];
         currentReward = Mathf.Max(1, Mathf.RoundToInt(reward * TierReward[this.tier]));
         transform.localScale = baseScale * TierScale[this.tier];
+        startHealth = health;
 
         UpdateHpText();
     }
@@ -86,6 +110,7 @@ public class Asteroid : MonoBehaviour, IDamageable
 
         health -= damage;
         UpdateHpText();
+        if (healthBar != null) healthBar.SetValue((float)health / Mathf.Max(1, startHealth));
 
         // --- Эффекты DOTween ---
         // Подёргивание масштабом. DOShakePosition здесь не подходит:

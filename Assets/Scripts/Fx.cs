@@ -1,4 +1,5 @@
 using UnityEngine;
+using TMPro;
 using DG.Tweening;
 
 // Общие визуальные эффекты. Класс статический: вызывается откуда угодно, вешать никуда не нужно.
@@ -71,6 +72,21 @@ public static class Fx
 
         ps.Play();
         Object.Destroy(go, lifetime + 1f);      // убираем объект, когда частицы закончились
+    }
+
+    // Ставит цифру HP над (или под) спрайтом, чтобы она не закрывала картинку врага
+    public static void PlaceLabel(TMP_Text label, SpriteRenderer sprite, bool below, float gap)
+    {
+        if (label == null || sprite == null) return;
+
+        Bounds bounds = sprite.bounds;
+
+        // Над спрайтом текст растёт вверх от точки, под спрайтом растёт вниз
+        label.rectTransform.pivot = new Vector2(0.5f, below ? 1f : 0f);
+        label.alignment = below ? TextAlignmentOptions.Top : TextAlignmentOptions.Bottom;
+
+        float y = below ? bounds.min.y - gap : bounds.max.y + gap;
+        label.transform.position = new Vector3(bounds.center.x, y, label.transform.position.z);
     }
 
     // Простой материал для частиц (создаётся один раз)

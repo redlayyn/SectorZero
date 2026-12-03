@@ -21,12 +21,17 @@ public class GameManager : MonoBehaviour
     public float speedGrowth = 1.1f;        // +10% к скорости за каждую новую волну
 
     [Header("Спавн астероидов")]
-    public GameObject asteroidPrefab;
+    public GameObject asteroidPrefab;       // запасной враг, если список врагов ниже пуст
+
+    [Header("Враги: 5 типов, в каждой волне уровня свой")]
+    public GameObject[] enemyPrefabs;       // 5 префабов врагов (Enemy1..Enemy5)
+    public int wavesPerLevel = 5;           // сколько волн в одном уровне
     public float spawnInterval = 1.2f;      // пауза между астероидами, сек
     public float spawnPadding = 0.8f;       // отступ от боковых краёв экрана
 
     [Header("Босс (можно оставить пустым - тогда боссов не будет)")]
-    public GameObject bossPrefab;
+    public GameObject bossPrefab;           // запасной босс, если список боссов ниже пуст
+    public GameObject[] bossPrefabs;        // 5 разных боссов: 1-й на волне 5, 2-й на волне 10 и так далее
     public int bossEveryNWaves = 5;         // босс появляется на каждой 5-й волне
     public int bossesToWin = 2;             // экран победы после убийства стольких боссов
 
@@ -89,6 +94,11 @@ public class GameManager : MonoBehaviour
         gameOverPanel.gameObject.SetActive(false);
         if (victoryPanel != null) victoryPanel.gameObject.SetActive(false);
 
+        // Подпись уровня и волны подгоняет размер шрифта, чтобы помещаться в рамку
+        waveText.enableAutoSizing = true;
+        waveText.fontSizeMin = 24f;
+        waveText.fontSizeMax = 44f;
+
         UpdateCreditsText();
         UpdateWaveText();
         UpdateBestText();
@@ -116,8 +126,24 @@ public class GameManager : MonoBehaviour
     // Создаёт астероид в нужной точке (его же использует босс, когда плюётся)
     public void SpawnAsteroidAt(Vector3 position)
     {
-        GameObject obj = Instantiate(asteroidPrefab, position, Quaternion.identity);
-        obj.GetComponent<Asteroid>().Setup(GetHealthMultiplier(), GetSpeedMultiplier(), PickTier());
+        bool distinctEnemies = (enemyPrefabs != null && enemyPrefabs.Length > 0);
+
+        GameObject obj = Instantiate(PickEnemyPrefab(), position, Quaternion.identity);
+
+        // Если заданы 5 типов врагов, размер не меняем: у каждого врага свой спрайт и свои характеристики
+        int tier = distinctEnemies ? 1 : PickTier();
+        obj.GetComponent<Asteroid>().Setup(GetHealthMultiplier(), GetSpeedMultiplier(), tier);
+    }
+
+    // Враг зависит от волны: 1-я волна уровня - 1-й враг, 2-я - 2-й и так далее по кругу
+    GameObject PickEnemyPrefab()
+    {
+        if (enemyPrefabs != null && enemyPrefabs.Length > 0)
+        {
+            GameObject prefab = enemyPrefabs[(currentWave - 1) % enemyPrefabs.Length];
+            if (prefab != null) return prefab;
+        }
+        return asteroidPrefab;
     }
 
     // Случайный размер астероида: 50% маленький, 35% средний, 15% большой
@@ -132,9 +158,28 @@ public class GameManager : MonoBehaviour
         return tier;
     }
 
+    bool HasBoss()
+    {
+        return bossPrefab != null || (bossPrefabs != null && bossPrefabs.Length > 0);
+    }
+
+    // Босс зависит от волны: на волне 5 первый, на волне 10 второй и так далее по кругу
+    GameObject PickBossPrefab()
+    {
+        if (bossPrefabs != null && bossPrefabs.Length > 0)
+        {
+            int index = (currentWave / bossEveryNWaves - 1) % bossPrefabs.Length;
+            if (index < 0) index = 0;
+
+            GameObject prefab = bossPrefabs[index];
+            if (prefab != null) return prefab;
+        }
+        return bossPrefab;
+    }
+
     void SpawnBoss()
     {
-        GameObject obj = Instantiate(bossPrefab, new Vector3(0f, spawnY + 2f, 0f), Quaternion.identity);
+        GameObject obj = Instantiate(PickBossPrefab(), new Vector3(0f, spawnY + 2f, 0f), Quaternion.identity);
         obj.GetComponent<Boss>().Setup(GetHealthMultiplier(), GetSpeedMultiplier());
     }
 
@@ -164,7 +209,7 @@ public class GameManager : MonoBehaviour
             waveText.transform.DOPunchScale(Vector3.one * 0.3f, 0.3f).SetLink(waveText.gameObject);
 
             // Каждая N-я волна начинается с босса
-            if (bossPrefab != null && currentWave % bossEveryNWaves == 0)
+            if (HasBoss() && currentWave % bossEveryNWaves == 0)
             {
                 SpawnBoss();
             }
@@ -235,7 +280,12 @@ public class GameManager : MonoBehaviour
     // ---------- UI ----------
 
     void UpdateCreditsText() { creditsText.text = "Credits: " + credits; }
-    void UpdateWaveText()    { waveText.text = "Wave: " + currentWave; }
+    void UpdateWaveText()
+    {
+        int level = (currentWave - 1) / wavesPerLevel + 1;
+        int waveInLevel = (currentWave - 1) % wavesPerLevel + 1;
+        waveText.text = "Level " + level + " - Wave " + waveInLevel + "/" + wavesPerLevel;
+    }
 
     void UpdateBestText()
     {
