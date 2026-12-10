@@ -2,6 +2,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using TMPro;
+using UnityEngine.UI;
 using DG.Tweening;
 
 // Главный менеджер: кредиты, счёт, рекорды, волны, спавн астероидов и босса, UI, победа и Game Over.
@@ -54,7 +55,33 @@ public class GameManager : MonoBehaviour
     public bool isVictoryOpen { get; private set; }
 
     // Открыто ли окно, которое останавливает игру (управление, пауза и магазин это учитывают)
-    public bool isUiBlocked { get { return isGameOver || isVictoryOpen; } }
+    public bool isUiBlocked { get { return isGameOver || isVictoryOpen || isPopupOpen; } }
+
+    // Открыто ли всплывающее окно (подсказка, конец уровня): игра на паузе
+    public bool isPopupOpen { get; private set; }
+    public void SetPopupOpen(bool open) { isPopupOpen = open; }
+
+    [Header("Комбо и поведение врагов")]
+    public float comboWindow = 4f;              // сколько секунд даётся на следующее убийство, чтобы не потерять комбо
+    public bool autoEnemyBehaviors = true;      // тип врага задаёт его поведение: прямо, зигзаг, стрелок, камикадзе, делящийся
+
+    // Комбо: серия убийств без урона. Каждые 5 убийств +25% к награде (максимум +150%).
+    public int combo { get; private set; }
+    public float ComboMultiplier { get { return 1f + 0.25f * Mathf.Min(combo / 5, 6); } }
+    public float ComboTimeFraction { get { return comboWindow > 0f ? Mathf.Clamp01(comboTimer / comboWindow) : 0f; } }
+
+    // Иконка жизни (берётся из спрайта корабля)
+    public Sprite LifeSprite { get { return lifeSprite; } }
+    public void SetLifeIcon(Sprite sprite) { lifeSprite = sprite; }
+
+    float comboTimer;
+    int levelKills;
+    int levelCredits;
+    int levelBestCombo;
+    float levelStartTime;
+    Sprite lifeSprite;
+    int livesNow;
+    GameHud hud;
 
     // Счёт = сколько кредитов заработано за этот забег (траты в магазине его не уменьшают)
     public int score { get; private set; }
@@ -104,6 +131,64 @@ public class GameManager : MonoBehaviour
         UpdateBestText();
 
         StartCoroutine(SpawnLoop());
+
+        // Эффекты: звёздный параллакс и надпись в начале уровня
+        Fx.CreateStarLayers();
+
+        // Интерфейс, который строится кодом: иконки жизней, комбо, окна, реплики боссов
+        hud = GameHud.Create(this);
+        if (hud.SetLives(livesNow)) livesText.text = "";
+        levelStartTime = Time.time;
+
+        // Самый первый запуск: подсказка по управлению, потом надпись уровня
+        if (!hud.ShowTutorialIfFirstTime(() => ShowBanner("LEVEL 1 - WAVE 1", Color.white)))
+        {
+            ShowBanner("LEVEL 1 - WAVE 1", Color.white);
+        }
+    }
+
+    void Update()
+    {
+        // Комбо сгорает, если долго нет убийств
+        if (combo > 0 && !isUiBlocked)
+        {
+            comboTimer -= Time.deltaTime;
+            if (comboTimer <= 0f) ResetCombo();
+        }
+    }
+
+    // Комбо обрывается (например, когда корабль получил урон)
+    public void ResetCombo()
+    {
+        combo = 0;
+        comboTimer = 0f;
+    }
+
+    // Экран между уровнями со статистикой
+    void ShowLevelComplete()
+    {
+        int level = (currentWave - 1) / wavesPerLevel + 1;
+        float seconds = Time.time - levelStartTime;
+
+        hud.ShowLevelComplete(level, levelKills, levelCredits, seconds, levelBestCombo, () =>
+        {
+            levelKills = 0;
+            levelCredits = 0;
+            levelBestCombo = 0;
+            levelStartTime = Time.time;
+        });
+    }
+
+    // Поведение зависит от типа врага: 1 прямо, 2 зигзаг, 3 стрелок, 4 камикадзе, 5 делится
+    EnemyBehavior BehaviorForWave()
+    {
+        EnemyBehavior[] map =
+        {
+            EnemyBehavior.Straight, EnemyBehavior.Zigzag, EnemyBehavior.Shooter,
+            EnemyBehavior.Kamikaze, EnemyBehavior.Splitter
+        };
+        int index = (currentWave - 1) % enemyPrefabs.Length;
+        return map[index % map.Length];
     }
 
     // ---------- Спавн ----------
@@ -128,11 +213,20 @@ public class GameManager : MonoBehaviour
     {
         bool distinctEnemies = (enemyPrefabs != null && enemyPrefabs.Length > 0);
 
-        GameObject obj = Instantiate(PickEnemyPrefab(), position, Quaternion.identity);
+        GameObject prefab = PickEnemyPrefab();
+        GameObject obj = Instantiate(prefab, position, Quaternion.identity);
 
         // Если заданы 5 типов врагов, размер не меняем: у каждого врага свой спрайт и свои характеристики
         int tier = distinctEnemies ? 1 : PickTier();
-        obj.GetComponent<Asteroid>().Setup(GetHealthMultiplier(), GetSpeedMultiplier(), tier);
+        Asteroid enemy = obj.GetComponent<Asteroid>();
+        enemy.sourcePrefab = prefab;    // нужно делящемуся врагу
+        enemy.Setup(GetHealthMultiplier(), GetSpeedMultiplier(), tier);
+
+        // Поведение по типу врага (если в самом префабе оно не задано вручную)
+        if (autoEnemyBehaviors && distinctEnemies && enemy.behavior == EnemyBehavior.Straight)
+        {
+            enemy.behavior = BehaviorForWave();
+        }
     }
 
     // Враг зависит от волны: 1-я волна уровня - 1-й враг, 2-я - 2-й и так далее по кругу
@@ -184,18 +278,27 @@ public class GameManager : MonoBehaviour
     }
 
     // Pow: множитель накапливается каждую волну (+20% от прошлой волны)
-    public float GetHealthMultiplier() { return Mathf.Pow(healthGrowth, currentWave - 1); }
-    public float GetSpeedMultiplier()  { return Mathf.Pow(speedGrowth, currentWave - 1); }
+    public float GetHealthMultiplier() { return Mathf.Pow(healthGrowth, currentWave - 1) * Difficulty.HealthFactor; }
+    public float GetSpeedMultiplier()  { return Mathf.Pow(speedGrowth, currentWave - 1) * Difficulty.SpeedFactor; }
 
     // ---------- Экономика и волны ----------
 
     // Вызывается из Asteroid.cs, когда астероид уничтожен игроком
-    public void OnAsteroidKilled(int reward)
+    // Возвращает, сколько кредитов получено (с учётом бонуса за комбо)
+    public int OnAsteroidKilled(int reward)
     {
-        AddCredits(reward);
+        // Комбо: серия убийств без урона увеличивает награду
+        combo++;
+        comboTimer = comboWindow;
+        if (combo > levelBestCombo) levelBestCombo = combo;
 
-        // Пока жив босс, убийства астероидов не двигают волну вперёд
-        if (Boss.Current != null) return;
+        int gained = Mathf.Max(1, Mathf.RoundToInt(reward * ComboMultiplier));
+        levelKills++;
+        levelCredits += gained;
+        AddCredits(gained);
+
+        // Пока жив босс, убийства врагов не двигают волну вперёд
+        if (Boss.Current != null) return gained;
 
         killsInWave++;
         if (killsInWave >= killsToNextWave)
@@ -211,20 +314,36 @@ public class GameManager : MonoBehaviour
             // Каждая N-я волна начинается с босса
             if (HasBoss() && currentWave % bossEveryNWaves == 0)
             {
-                SpawnBoss();
+                SpawnBoss();    // у босса свой звук появления
+                ShowBanner("WARNING: BOSS", new Color(1f, 0.3f, 0.3f));
+            }
+            else
+            {
+                AudioManager.WaveUp();
+
+                int level = (currentWave - 1) / wavesPerLevel + 1;
+                int waveInLevel = (currentWave - 1) % wavesPerLevel + 1;
+                ShowBanner("LEVEL " + level + " - WAVE " + waveInLevel, Color.white);
             }
         }
+
+        return gained;
     }
 
     // Вызывается из Boss.cs, когда босс убит
     public void OnBossKilled(int reward)
     {
         AddCredits(reward);
+        levelCredits += reward;
         bossesKilled++;
 
         if (!victoryShown && victoryPanel != null && bossesKilled >= bossesToWin)
         {
             ShowVictory();
+        }
+        else if (hud != null)
+        {
+            ShowLevelComplete();    // конец уровня: экран со статистикой
         }
     }
 
@@ -275,6 +394,7 @@ public class GameManager : MonoBehaviour
     {
         PlayerPrefs.DeleteKey(BestScoreKey);
         PlayerPrefs.DeleteKey(BestWaveKey);
+        PlayerPrefs.DeleteKey("TutorialSeen");     // подсказка "как играть" покажется снова
     }
 
     // ---------- UI ----------
@@ -297,7 +417,17 @@ public class GameManager : MonoBehaviour
 
     public void SetLives(int lives)
     {
-        livesText.text = "Lives: " + Mathf.Max(0, lives);
+        livesNow = lives;
+
+        // Если есть иконка (спрайт корабля), жизни показываются иконками, а не надписью
+        if (hud != null && hud.SetLives(lives))
+        {
+            livesText.text = "";
+        }
+        else
+        {
+            livesText.text = "Lives: " + Mathf.Max(0, lives);
+        }
     }
 
     // Строка с итогами забега для панелей победы и Game Over
@@ -363,6 +493,72 @@ public class GameManager : MonoBehaviour
         SceneManager.LoadScene(mainMenuScene);
     }
 
+    // ---------- Эффекты интерфейса ----------
+
+    Image damageOverlay;
+
+    // Крупная надпись по центру экрана: появляется, держится и гаснет
+    public void ShowBanner(string text, Color color)
+    {
+        if (waveText == null || waveText.canvas == null) return;
+
+        GameObject go = new GameObject("Banner", typeof(RectTransform));
+        go.transform.SetParent(waveText.canvas.transform, false);
+
+        RectTransform rt = (RectTransform)go.transform;
+        rt.anchorMin = new Vector2(0.5f, 0.5f);
+        rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(0f, 180f);
+        rt.sizeDelta = new Vector2(1400f, 160f);
+
+        TextMeshProUGUI label = go.AddComponent<TextMeshProUGUI>();
+        label.font = waveText.font;
+        label.text = text;
+        label.fontSize = 90f;
+        label.fontStyle = FontStyles.Bold;
+        label.alignment = TextAlignmentOptions.Center;
+        label.color = color;
+        label.raycastTarget = false;
+        label.alpha = 0f;
+
+        go.transform.localScale = Vector3.one * 1.6f;
+
+        Sequence sequence = DOTween.Sequence();
+        sequence.Append(go.transform.DOScale(1f, 0.35f).SetEase(Ease.OutBack));
+        sequence.Join(DOTween.To(() => label.alpha, a => label.alpha = a, 1f, 0.2f));
+        sequence.AppendInterval(0.9f);
+        sequence.Append(DOTween.To(() => label.alpha, a => label.alpha = a, 0f, 0.5f));
+        sequence.OnComplete(() => Destroy(go));
+        sequence.SetLink(go);
+    }
+
+    // Красная вспышка по экрану, когда корабль получил урон
+    public void DamageFlash()
+    {
+        if (waveText == null || waveText.canvas == null) return;
+
+        if (damageOverlay == null)
+        {
+            GameObject go = new GameObject("DamageFlash", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(waveText.canvas.transform, false);
+            go.transform.SetAsFirstSibling();       // за надписями HUD, чтобы они остались читаемыми
+
+            RectTransform rt = (RectTransform)go.transform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            damageOverlay = go.GetComponent<Image>();
+            damageOverlay.raycastTarget = false;
+        }
+
+        damageOverlay.DOKill();
+        damageOverlay.color = new Color(1f, 0.1f, 0.1f, 0.35f);
+        damageOverlay.DOFade(0f, 0.45f).SetUpdate(true);
+    }
+
     // ---------- Game Over ----------
 
     public void GameOver()
@@ -377,6 +573,7 @@ public class GameManager : MonoBehaviour
         }
 
         AudioManager.GameOver();
+        GameHud.PlayerDied();       // босс издевается, если игрок проиграл в бою
 
         // Окно плавно появляется: из нулевого масштаба и из прозрачности.
         // SetUpdate(true) обязателен: ниже мы ставим timeScale = 0,

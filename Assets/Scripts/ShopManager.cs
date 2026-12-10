@@ -94,6 +94,7 @@ public class ShopManager : MonoBehaviour
         if (IsOpen || PauseMenu.IsPaused || GameManager.Instance.isUiBlocked) return;
 
         IsOpen = true;
+        AudioManager.WindowOpen();
         Time.timeScale = 0f;    // пока магазин открыт, игра стоит
         RefreshUI();
 
@@ -113,6 +114,7 @@ public class ShopManager : MonoBehaviour
         if (!IsOpen) return;
 
         IsOpen = false;
+        AudioManager.WindowClose();
         Time.timeScale = 1f;
 
         panel.DOKill();
@@ -133,6 +135,7 @@ public class ShopManager : MonoBehaviour
 
         if (!GameManager.Instance.TrySpendCredits(cost))
         {
+            AudioManager.Deny();
             // Не хватает кредитов: кнопка трясётся
             item.buyButton.transform.DOKill(true);
             item.buyButton.transform.DOShakePosition(0.25f, 8f, 25).SetUpdate(true);

@@ -1341,6 +1341,55 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 178916789}
   m_CullTransparentMesh: 1
+--- !u!1 &210558686
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 210558688}
+  - component: {fileID: 210558687}
+  m_Layer: 0
+  m_Name: Glow Volume
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &210558687
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 210558686}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 172515602e62fb746b5d573b38a5fe58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
+  m_IsGlobal: 1
+  priority: 0
+  blendDistance: 0
+  weight: 1
+  sharedProfile: {fileID: 0}
+--- !u!4 &210558688
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 210558686}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &237881389
 GameObject:
   m_ObjectHideFlags: 0
@@ -4781,12 +4830,20 @@ MonoBehaviour:
   sfxSource: {fileID: 1020163688}
   musicClip: {fileID: 0}
   shootClip: {fileID: 0}
-  explosionClip: {fileID: 0}
   hitClip: {fileID: 0}
+  explosionClip: {fileID: 0}
+  bossExplosionClip: {fileID: 0}
   playerHitClip: {fileID: 0}
   ultClip: {fileID: 0}
+  droneClip: {fileID: 0}
+  bossAppearClip: {fileID: 0}
+  bossSpitClip: {fileID: 0}
+  waveClip: {fileID: 0}
   clickClip: {fileID: 0}
   buyClip: {fileID: 0}
+  denyClip: {fileID: 0}
+  windowOpenClip: {fileID: 0}
+  windowCloseClip: {fileID: 0}
   gameOverClip: {fileID: 0}
   victoryClip: {fileID: 0}
 --- !u!82 &1020163688
@@ -5202,6 +5259,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerController
   moveSpeed: 7
   padding: 0.5
+  tiltAngle: 12
   laserPrefab: {fileID: 3299422508821224367, guid: 5e5b80b7d67169346a7f3505ffeabaaf, type: 3}
   firePoint: {fileID: 1850333428}
   lives: 3
@@ -6597,7 +6655,12 @@ MonoBehaviour:
   spawnInterval: 1.2
   spawnPadding: 0.8
   bossPrefab: {fileID: 4819871990677257879, guid: bd1a6e871afa24f468d10d6988525516, type: 3}
-  bossPrefabs: []
+  bossPrefabs:
+  - {fileID: 144763068523129270, guid: 87ee49eb5635ffd4daeb5d7bfe90655f, type: 3}
+  - {fileID: 3674220982625192283, guid: 27f7cf3c7096cee4a8a8635e042de0c0, type: 3}
+  - {fileID: 7872105388361809927, guid: 2ef1bfe9ddedf6e43ab483a7a8c94623, type: 3}
+  - {fileID: 2366036196439405239, guid: cd9dedab7e6c6884ea33ce89fdc7c9b5, type: 3}
+  - {fileID: 1724238771164092686, guid: fdf9ed6fcf5866648afd41757352a644, type: 3}
   bossEveryNWaves: 5
   bossesToWin: 2
   creditsText: {fileID: 1466274587}
@@ -6609,6 +6672,8 @@ MonoBehaviour:
   victoryPanel: {fileID: 1248327589}
   victoryText: {fileID: 664097485}
   mainMenuScene: MainMenu
+  comboWindow: 4
+  autoEnemyBehaviors: 1
 --- !u!4 &1574299451
 Transform:
   m_ObjectHideFlags: 0
@@ -9332,3 +9397,4 @@ SceneRoots:
   - {fileID: 951125348}
   - {fileID: 1574299451}
   - {fileID: 680029798}
+  - {fileID: 210558688}

@@ -4,6 +4,9 @@ using UnityEngine;
 public class Laser : MonoBehaviour
 {
     public float speed = 12f;   // скорость полёта вверх
+    public bool useTrail = true;                                    // светящийся след
+    public Color trailColor = new Color(0.45f, 0.9f, 1f);           // цвет следа
+    public float trailWidth = 0.14f;
 
     int damage;     // урон берём из GameManager (его потом прокачивает магазин)
     float topY;     // выше этой линии лазер удаляется
@@ -12,6 +15,8 @@ public class Laser : MonoBehaviour
     void Start()
     {
         damage = GameManager.Instance.laserDamage;
+
+        if (useTrail) Fx.AddTrail(gameObject, trailColor, trailWidth, 0.18f);
 
         // Верхняя граница экрана камеры плюс небольшой запас
         topY = Camera.main.ViewportToWorldPoint(new Vector3(0, 1, 0)).y + 1f;

@@ -76,6 +76,7 @@ public class Drone : MonoBehaviour
         if (nearest == null) return;
 
         ShowBeam(nearest.position);
+        AudioManager.Drone();
 
         // Дрон "дёрнулся" при выстреле
         transform.DOKill(true);

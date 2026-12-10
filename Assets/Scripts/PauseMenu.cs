@@ -52,6 +52,7 @@ public class PauseMenu : MonoBehaviour
         if (IsPaused || ShopManager.IsOpen || GameManager.Instance.isUiBlocked) return;
 
         IsPaused = true;
+        AudioManager.WindowOpen();
         Time.timeScale = 0f;
 
         panel.gameObject.SetActive(true);
@@ -70,6 +71,7 @@ public class PauseMenu : MonoBehaviour
         if (!IsPaused) return;
 
         IsPaused = false;
+        AudioManager.WindowClose();
         Time.timeScale = 1f;
 
         panel.DOKill();

@@ -62,12 +62,14 @@ public class SettingsPanel : MonoBehaviour
     {
         // Ползунок 0..1 переводим в децибелы (-80..0)
         if (mixer != null) mixer.SetFloat(MusicParam, Mathf.Log10(value) * 20f);
+        else AudioManager.SetMusicVolume(value);    // без микшера меняем громкость напрямую
         PlayerPrefs.SetFloat(MusicParam, value);
     }
 
     void ApplySfx(float value)
     {
         if (mixer != null) mixer.SetFloat(SfxParam, Mathf.Log10(value) * 20f);
+        else AudioManager.SetSfxVolume(value);
         PlayerPrefs.SetFloat(SfxParam, value);
     }
 
@@ -96,6 +98,7 @@ public class SettingsPanel : MonoBehaviour
     {
         if (IsOpen) return;
         IsOpen = true;
+        AudioManager.WindowOpen();
 
         // Окно всегда поверх остальных, чтобы кнопка Close не оказалась под другим окном
         panel.SetAsLastSibling();
@@ -119,6 +122,7 @@ public class SettingsPanel : MonoBehaviour
     {
         if (!IsOpen) return;
         IsOpen = false;
+        AudioManager.WindowClose();
 
         PlayerPrefs.Save();
 

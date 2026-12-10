@@ -710,6 +710,7 @@ public static class SectorZeroBuilder
         enemy.baseHealth = EnemyHealth[index];
         enemy.baseSpeed = EnemySpeed[index];
         enemy.reward = EnemyReward[index];
+        enemy.behavior = (EnemyBehavior)index;     // 1 прямо, 2 зигзаг, 3 стрелок, 4 камикадзе, 5 делится
         enemy.hpText = CreateWorldText(go.transform, "HP", EnemyHealth[index].ToString(), 5f);
         return go;
     }
@@ -820,6 +821,169 @@ public static class SectorZeroBuilder
         boss.spitInterval = BossSpit[index];
         boss.hpText = CreateWorldText(go.transform, "HP", BossHealth[index].ToString(), 8f);
         return go;
+    }
+
+    // =====================================================================
+    //  8. Add Sounds: подключает звуки из Assets/Audio к AudioManager
+    // =====================================================================
+
+    [MenuItem("Sector Zero/8. Add Sounds")]
+    static void AddSounds()
+    {
+        AudioManager manager = Object.FindFirstObjectByType<AudioManager>();
+        if (manager == null)
+        {
+            EditorUtility.DisplayDialog("Sector Zero",
+                "В этой сцене нет объекта AudioManager. Открой сцену Game или MainMenu, собранную сборщиком.", "OK");
+            return;
+        }
+
+        List<string> missing = new List<string>();
+        int found = 0;
+
+        void Assign(string fileName, System.Action<AudioClip> assign)
+        {
+            AudioClip clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/" + fileName + ".wav");
+            if (clip == null) { missing.Add(fileName); return; }
+            assign(clip);
+            found++;
+        }
+
+        Assign("music", c => manager.musicClip = c);
+        Assign("shoot", c => manager.shootClip = c);
+        Assign("hit", c => manager.hitClip = c);
+        Assign("explosion", c => manager.explosionClip = c);
+        Assign("boss_explosion", c => manager.bossExplosionClip = c);
+        Assign("player_hit", c => manager.playerHitClip = c);
+        Assign("ult", c => manager.ultClip = c);
+        Assign("drone", c => manager.droneClip = c);
+        Assign("boss_appear", c => manager.bossAppearClip = c);
+        Assign("boss_spit", c => manager.bossSpitClip = c);
+        Assign("wave_up", c => manager.waveClip = c);
+        Assign("click", c => manager.clickClip = c);
+        Assign("buy", c => manager.buyClip = c);
+        Assign("deny", c => manager.denyClip = c);
+        Assign("window_open", c => manager.windowOpenClip = c);
+        Assign("window_close", c => manager.windowCloseClip = c);
+        Assign("game_over", c => manager.gameOverClip = c);
+        Assign("victory", c => manager.victoryClip = c);
+
+        EditorUtility.SetDirty(manager);
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+
+        string message = "Подключено звуков: " + found + " из 18.";
+        if (missing.Count > 0)
+        {
+            message += "\nНе найдены в Assets/Audio: " + string.Join(", ", missing) + ".";
+        }
+        message += "\nНажми Ctrl+S, чтобы сохранить сцену.";
+        EditorUtility.DisplayDialog("Sector Zero", message, "OK");
+    }
+
+    // =====================================================================
+    //  9. Add Glow: свечение (Bloom) и виньетка через URP Volume
+    // =====================================================================
+
+    static System.Type FindType(string fullName)
+    {
+        foreach (System.Reflection.Assembly assembly in System.AppDomain.CurrentDomain.GetAssemblies())
+        {
+            System.Type type = assembly.GetType(fullName);
+            if (type != null) return type;
+        }
+        return null;
+    }
+
+    // Меняет параметр эффекта (например, intensity) без прямой зависимости от URP
+    static void SetParameter(object component, string field, object value)
+    {
+        System.Reflection.FieldInfo info = component.GetType().GetField(field);
+        if (info == null) return;
+
+        object parameter = info.GetValue(component);
+        System.Reflection.MethodInfo method = parameter.GetType().GetMethod("Override");
+        if (method != null) method.Invoke(parameter, new object[] { value });
+    }
+
+    [MenuItem("Sector Zero/9. Add Glow (Bloom)")]
+    static void AddGlow()
+    {
+        try
+        {
+            System.Type volumeType = FindType("UnityEngine.Rendering.Volume");
+            System.Type profileType = FindType("UnityEngine.Rendering.VolumeProfile");
+            System.Type bloomType = FindType("UnityEngine.Rendering.Universal.Bloom");
+            System.Type vignetteType = FindType("UnityEngine.Rendering.Universal.Vignette");
+            System.Type cameraDataType = FindType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData");
+
+            if (volumeType == null || profileType == null || bloomType == null || vignetteType == null)
+            {
+                EditorUtility.DisplayDialog("Sector Zero",
+                    "Не нашла URP (Universal Render Pipeline). Свечение не добавлено: игра работает и без него.", "OK");
+                return;
+            }
+
+            if (Object.FindFirstObjectByType(volumeType) != null)
+            {
+                EditorUtility.DisplayDialog("Sector Zero", "В этой сцене уже есть Volume (свечение). Повторно добавлять не нужно.", "OK");
+                return;
+            }
+
+            EnsureFolders();
+            string profilePath = "Assets/Sprites/GlowProfile.asset";
+
+            ScriptableObject profile = AssetDatabase.LoadAssetAtPath<ScriptableObject>(profilePath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance(profileType);
+                AssetDatabase.CreateAsset(profile, profilePath);
+
+                System.Reflection.MethodInfo add = profileType.GetMethod("Add", new System.Type[] { typeof(System.Type), typeof(bool) });
+
+                // Свечение: подсвечивает самые яркие места (лазеры, взрывы, звёзды)
+                object bloom = add.Invoke(profile, new object[] { bloomType, true });
+                ((Object)bloom).hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
+                AssetDatabase.AddObjectToAsset((Object)bloom, profile);
+                SetParameter(bloom, "threshold", 0.9f);
+                SetParameter(bloom, "intensity", 1.0f);
+                SetParameter(bloom, "scatter", 0.65f);
+
+                // Виньетка: слегка затемняет края экрана
+                object vignette = add.Invoke(profile, new object[] { vignetteType, true });
+                ((Object)vignette).hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
+                AssetDatabase.AddObjectToAsset((Object)vignette, profile);
+                SetParameter(vignette, "intensity", 0.3f);
+                SetParameter(vignette, "smoothness", 0.45f);
+
+                EditorUtility.SetDirty(profile);
+                AssetDatabase.SaveAssets();
+            }
+
+            GameObject go = new GameObject("Glow Volume");
+            Component volume = go.AddComponent(volumeType);
+            volumeType.GetProperty("isGlobal").SetValue(volume, true);
+            volumeType.GetProperty("sharedProfile").SetValue(volume, profile);
+
+            // Постобработка должна быть включена на камере
+            Camera cam = Camera.main;
+            if (cam != null && cameraDataType != null)
+            {
+                Component data = cam.GetComponent(cameraDataType);
+                if (data == null) data = cam.gameObject.AddComponent(cameraDataType);
+
+                System.Reflection.PropertyInfo post = cameraDataType.GetProperty("renderPostProcessing");
+                if (post != null) post.SetValue(data, true);
+            }
+
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            EditorUtility.DisplayDialog("Sector Zero",
+                "Свечение и виньетка добавлены (объект Glow Volume). Нажми Ctrl+S, чтобы сохранить сцену.\n" +
+                "Настроить силу: выбери Glow Volume, у профиля Bloom > Intensity.", "OK");
+        }
+        catch (System.Exception e)
+        {
+            EditorUtility.DisplayDialog("Sector Zero", "Не получилось добавить свечение: " + e.Message, "OK");
+        }
     }
 
     static void FinishScene(string message)
